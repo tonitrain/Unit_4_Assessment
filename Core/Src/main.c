@@ -72,6 +72,19 @@
 
 /* USER CODE BEGIN PFP */
 uint32_t read_adc_channel(uint32_t channel);
+void Set_RGB_Color(uint32_t r, uint32_t g, uint32_t b);
+void buzzer_play_tone(uint32_t frequency_hz, uint32_t duration_ms);
+void buzzer_silence(uint32_t duration_ms);
+void play_startup_melody(void);
+
+#define NOTE_C4   262
+#define NOTE_D4   294
+#define NOTE_E4   330
+#define NOTE_F4   349
+#define NOTE_G4   392
+#define NOTE_A4   440
+#define NOTE_B4   494
+#define NOTE_C5   523
 
 
 int display_num = 0;
@@ -86,9 +99,9 @@ uint16_t pol_value1 = 0;
 uint16_t pol_value2 = 0;
 uint16_t pol_value3 = 0;
 //sensor value 
-uint16_t LDR_value = 0;
-uint16_t TMP_value = 0;
-uint16_t FSR_value = 0;
+uint32_t LDR_value = 0;
+uint32_t TMP_value = 0;
+uint32_t FSR_value = 0;
 
 
 /* USER CODE END PFP */
@@ -116,6 +129,7 @@ int main(void)
   sprintf(msg, "ELEC1620 Unit 4 Assessment\r\n");
   HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
+  play_startup_melody();
   /* ================= STUDENT EDIT START =================
 
      Minimum required functions:
@@ -183,7 +197,37 @@ int main(void)
     TMP_value = read_adc_channel(ADC_CHANNEL_4);
     FSR_value = read_adc_channel(ADC_CHANNEL_6);
 
-    HAL_Delay(20);
+    float FSR_Val = (float)FSR_value;
+    float LDR_Val = (float)LDR_value;
+    float TMP_Val = (float)TMP_value;
+
+    float TMP_Voltage = (TMP_Val / 4095.0f) * 3.3f;
+    float TMP_Celsius = TMP_Voltage / 0.01f;
+
+    float FSR_Percent = (FSR_Val / 4095.0f) * 100.0f;
+    float LDR_Percent = (LDR_Val / 4095.0f) * 100.0f;
+
+
+    //set rgb
+    Set_RGB_Color(999, 0, 0);
+
+
+    //display the sensor value
+    memset(msg, 0, sizeof(msg));
+    sprintf(msg, "RAW -> FSR: %lu\tTMP: %lu\tLDR: %lu\r\n",
+            FSR_value, TMP_value, LDR_value);
+    HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+
+    memset(msg, 0, sizeof(msg));
+    sprintf(msg,
+            "SCALED -> FSR: %d.%d %%\tTMP: %d.%d C\tLDR: %d.%d %%\r\n\r\n",
+            (int)FSR_Percent, ((int)(FSR_Percent * 10)) % 10,
+            (int)TMP_Celsius, ((int)(TMP_Celsius * 10)) % 10,
+            (int)LDR_Percent, ((int)(LDR_Percent * 10)) % 10);
+    HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+
+    HAL_Delay(500);
+    
   }
   /* USER CODE END WHILE */
 }
@@ -265,4 +309,64 @@ uint32_t read_adc_channel(uint32_t channel)
   HAL_ADC_Stop(&hadc1);
 
   return value;
+}
+
+void Set_RGB_Color(uint32_t r, uint32_t g, uint32_t b) {
+    if(r > 999) r = 999;
+    if(g > 999) g = 999;
+    if(b > 999) b = 999;
+    
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, r); // Red
+    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, g); // Green
+    __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_2, b); // Blue
+}
+
+//buzzer function 
+
+void buzzer_play_tone(uint32_t frequency_hz, uint32_t duration_ms)
+{
+  uint32_t prescaler = 79;
+  uint32_t period;
+
+  if (frequency_hz == 0)
+  {
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+    HAL_Delay(duration_ms);
+    return;
+  }
+
+  /*
+   With prescaler = 79, the timer tick is approximately 1 MHz
+   when the timer clock is 80 MHz.
+  */
+  period = (1000000U / frequency_hz) - 1U;
+
+  __HAL_TIM_SET_PRESCALER(&htim2, prescaler);
+  __HAL_TIM_SET_AUTORELOAD(&htim2, period);
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (period + 1U) / 2U);
+
+  HAL_Delay(duration_ms);
+
+  /* Brief gap between notes */
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+  HAL_Delay(30);
+}
+
+void buzzer_silence(uint32_t duration_ms)
+{
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+  HAL_Delay(duration_ms);
+}
+
+void play_startup_melody(void)
+{
+  /*
+   Example startup melody:
+   C4, D4, E4, G4
+  */
+  buzzer_play_tone(NOTE_C4, 250);
+  buzzer_play_tone(NOTE_D4, 250);
+  buzzer_play_tone(NOTE_E4, 250);
+  buzzer_play_tone(NOTE_G4, 400);
+  buzzer_silence(250);
 }
