@@ -69,6 +69,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/_intsup.h>
 
 /* USER CODE BEGIN PFP */
 uint32_t read_adc_channel(uint32_t channel);
@@ -89,8 +90,15 @@ void play_startup_melody(void);
 
 int display_num = 0;
 
+// System States
+typedef enum { SYS_OFF, SYS_ON, SYS_RUNNING } SystemState;
+SystemState current_state = SYS_OFF;
+uint32_t run_time = 0;
 
-//bottom state
+// Button state variables for edge detection
+uint8_t bottom1_state = 0;
+uint8_t bottom2_state = 0;
+uint8_t bottom3_state = 0;
 
 //Potentiometers value
 uint16_t pol_value1 = 0;
@@ -129,7 +137,6 @@ int main(void)
   sprintf(msg, "ELEC1620 Unit 4 Assessment\r\n");
   HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
-  play_startup_melody();
   /* ================= STUDENT EDIT START =================
 
      Minimum required functions:
@@ -173,23 +180,23 @@ int main(void)
     bottom3_state = Check_Button_State(GPIOD, GPIO_PIN_2);
 
     //change the wash cycle
-    if(bottom1_state == 1 || bottom2_state == 1 || bottom3_state == 1)
-    {
-      display_num ++;
-      if(display_num == 16)
-      {
-        display_num = 0;
-        all_segments_off();
-      }
+    // if(bottom1_state == 1 || bottom2_state == 1 || bottom3_state == 1)
+    // {
+    //   display_num ++;
+    //   if(display_num == 16)
+    //   {
+    //     display_num = 0;
+    //     all_segments_off();
+    //   }
 
-      bottom1_state = 0;
-      bottom2_state = 0;
-      bottom3_state = 0;
-    }
+    //   bottom1_state = 0;
+    //   bottom2_state = 0;
+    //   bottom3_state = 0;
+    // }
 
     
     //display the wash cycle
-    display_hex_digit(display_num);
+    //display_hex_digit(display_num);
 
     // Potentiometers (use read_adc_channel with these macros)
     // PA_5  -> Pot1  -> ADC_CHANNEL_10
@@ -207,37 +214,93 @@ int main(void)
     TMP_value = read_adc_channel(ADC_CHANNEL_4);
     FSR_value = read_adc_channel(ADC_CHANNEL_6);
 
-    float FSR_Val = (float)FSR_value;
-    float LDR_Val = (float)LDR_value;
-    float TMP_Val = (float)TMP_value;
+    float FSR_Percent = ((float)FSR_value / 4095.0f) * 100.0f;
+    float LDR_Percent = ((float)LDR_value / 4095.0f) * 100.0f;
+    float TMP_Celsius = (((float)TMP_value / 4095.0f) * 3.3f) / 0.01f;
 
-    float TMP_Voltage = (TMP_Val / 4095.0f) * 3.3f;
-    float TMP_Celsius = TMP_Voltage / 0.01f;
+    //Power on
+    if (bottom1_state == 1) {
+      if (current_state == SYS_OFF) {
+        current_state = SYS_ON;
+        display_num = 1;
+        Set_RGB_Color(0, 50, 0); // Green indicating IDLE
+        buzzer_play_tone(NOTE_C5, 200); buzzer_silence(50);
+      } else {
+        current_state = SYS_OFF;
+        all_segments_off();
+        Set_RGB_Color(0, 0, 0);
+        HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_RESET);
+        play_startup_melody();
+      }
+    }
 
-    float FSR_Percent = (FSR_Val / 4095.0f) * 100.0f;
-    float LDR_Percent = (LDR_Val / 4095.0f) * 100.0f;
+    //power off
+    if (current_state == SYS_OFF) {
+      memset(msg, 0, sizeof(msg));
+      sprintf(msg, "Status: SYSTEM OFF\r\n");
+      HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 10);
+      HAL_Delay(200);
+      continue;
+    }
 
+    //Wash cycle selection and hold the 
+    if (current_state == SYS_ON && bottom2_state == 1) {
+      display_num++;
+      if (display_num > 15) display_num = 1;
+      buzzer_play_tone(NOTE_E4, 100); buzzer_silence(50);
+    }
+    else if (current_state == SYS_ON && bottom2_state == 2) {
+      display_num = 1;
+      buzzer_play_tone(NOTE_E4, 100); buzzer_silence(50);
+    }
+    
+    if (current_state == SYS_ON) {
+      display_hex_digit(display_num);
+      Set_RGB_Color(0, 50, 0); // Green IDLE
+    }
 
-    //set rgb
-    Set_RGB_Color(0, 0, 0);
+    // Parameter Check
+    // Suppose FSR > 20% means door closed. TMP < 50C is safe temp.
+    uint8_t parameters_safe = (FSR_Percent > 20.0f && TMP_Celsius < 50.0f);
 
+    if (current_state == SYS_ON && bottom3_state == 1) {
+      if (parameters_safe) {
+        current_state = SYS_RUNNING;
+        run_time = display_num * 20; // Simulated run time
+        Set_RGB_Color(0, 0, 50); // Blue RUNNING
+        buzzer_play_tone(NOTE_G4, 300); buzzer_silence(50);
+      } else {
+        // Error state, buzz warning
+        Set_RGB_Color(50, 0, 0); // Red ERROR
+        buzzer_play_tone(NOTE_A4, 150); buzzer_silence(50);
+        buzzer_play_tone(NOTE_A4, 150); buzzer_silence(50);
+      }
+    }
 
-    //display the sensor value
+    if (current_state == SYS_RUNNING) {
+      HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_0); // Toggle LED1 while running
+      
+      if (run_time > 0) {
+        run_time--;
+        display_hex_digit(run_time/20);
+      } else {
+        current_state = SYS_ON; // Finished
+        HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_RESET);
+        Set_RGB_Color(0, 50, 0); 
+        play_startup_melody(); // Finish tune
+      }
+    }
+
+    // serial output
     memset(msg, 0, sizeof(msg));
-    sprintf(msg, "RAW -> FSR: %lu\tTMP: %lu\tLDR: %lu\r\n",
-            FSR_value, TMP_value, LDR_value);
-    HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
+    sprintf(msg, "State: %s\tCycle: %d\tFSR(Door): %d%%\tTMP: %d C\t LDR: %d\tTime Left: %lu\r\n", 
+           (current_state == SYS_RUNNING) ? "RUNNING" : "IDLE   ", 
+           display_num, (int)FSR_Percent, (int)TMP_Celsius, (int)LDR_Percent, run_time);
 
-    memset(msg, 0, sizeof(msg));
-    sprintf(msg,
-            "SCALED -> FSR: %d.%d %%\tTMP: %d.%d C\tLDR: %d.%d %%\r\n\r\n",
-            (int)FSR_Percent, ((int)(FSR_Percent * 10)) % 10,
-            (int)TMP_Celsius, ((int)(TMP_Celsius * 10)) % 10,
-            (int)LDR_Percent, ((int)(LDR_Percent * 10)) % 10);
     HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
     HAL_Delay(50);
-    
+    buzzer_silence(10);
   }
   /* USER CODE END WHILE */
 }
@@ -321,7 +384,7 @@ uint32_t read_adc_channel(uint32_t channel)
   return value;
 }
 
-void Set_RGB_Color(uint32_t r, uint32_t g, uint32_t b) {
+void Set_RGB_Color(uint32_t g, uint32_t r, uint32_t b) {
     if(r > 999) r = 999;
     if(g > 999) g = 999;
     if(b > 999) b = 999;
