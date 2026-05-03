@@ -20,6 +20,8 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "gpio.h"
+#include "stm32l4xx_hal.h"
+#include <stdint.h>
 
 /* USER CODE BEGIN 0 */
 uint8_t HexDigits[16] =
@@ -50,42 +52,43 @@ uint8_t HexDigits[16] =
 /* USER CODE BEGIN 1 */
 uint8_t Check_Button_State(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
 {
-    static uint32_t press_start_time = 0; 
-    static uint8_t button_state = 0;     
+    uint8_t button_state = 0;
+    uint32_t start_time = HAL_GetTick();
 
-    uint8_t is_pressed = (HAL_GPIO_ReadPin(GPIOx, GPIO_Pin) == BUTTON_ACTIVE_LEVEL);
+    HAL_Delay(DEBOUNCE_TIME);
 
-    if (is_pressed)
+    while(HAL_GPIO_ReadPin(GPIOx, GPIO_Pin) == BUTTON_ACTIVE_LEVEL)
     {
-        if (button_state == 0)
-        {
-            press_start_time = HAL_GetTick();
-            button_state = 1;
-        }
-        else if (button_state == 1)
-        {
-            if ((HAL_GetTick() - press_start_time) >= LONG_PRESS_TIME)
-            {
-                button_state = 2; 
-                return 2;    
-            }
-        }
+      if(HAL_GetTick() - start_time > 1000)
+      {
+        button_state = 2;
+      }
+      else {
+        button_state = 1;
+      }
     }
-    else
-    {
-        if (button_state == 1)
-        {
-            if ((HAL_GetTick() - press_start_time) >= DEBOUNCE_TIME)
-            {
-                button_state = 0; 
-                return 1;         
-            }
-        }
-        
-        button_state = 0;
-    }
+
+    // if (is_pressed)
+    // {
+    //     if (button_state == 0)
+    //     {
+    //         press_start_time = HAL_GetTick();
+    //         button_state = 1;
+    //     }
+    //     else if (button_state == 1)
+    //     {
+    //         if ((HAL_GetTick() - press_start_time) >= LONG_PRESS_TIME)
+    //         {
+    //             button_state = 2; 
+    //         }
+    //     }
+    // }
+    // else
+    // {
+    //     button_state = 0;
+    // }
     
-    return 0; // 默认返回0
+    return button_state; 
 }
 
 

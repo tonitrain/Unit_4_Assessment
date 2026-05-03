@@ -91,9 +91,7 @@ int display_num = 0;
 
 
 //bottom state
-uint8_t bottom1_state = 0;
-uint8_t bottom2_state = 0;
-uint8_t bottom3_state = 0;
+
 //Potentiometers value
 uint16_t pol_value1 = 0;
 uint16_t pol_value2 = 0;
@@ -110,6 +108,8 @@ void SystemClock_Config(void);
 
 int main(void)
 {
+
+
   HAL_Init();
   SystemClock_Config();
 
@@ -154,6 +154,10 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+
+    uint8_t bottom1_state = 0;
+    uint8_t bottom2_state = 0;
+    uint8_t bottom3_state = 0;
     /* Write your main control code here.
 
        You may wish to:
@@ -169,7 +173,7 @@ int main(void)
     bottom3_state = Check_Button_State(GPIOD, GPIO_PIN_2);
 
     //change the wash cycle
-    if(bottom2_state == 1)
+    if(bottom1_state == 1 || bottom2_state == 1 || bottom3_state == 1)
     {
       display_num ++;
       if(display_num == 16)
@@ -177,7 +181,13 @@ int main(void)
         display_num = 0;
         all_segments_off();
       }
+
+      bottom1_state = 0;
+      bottom2_state = 0;
+      bottom3_state = 0;
     }
+
+    
     //display the wash cycle
     display_hex_digit(display_num);
 
@@ -209,7 +219,7 @@ int main(void)
 
 
     //set rgb
-    Set_RGB_Color(999, 0, 0);
+    Set_RGB_Color(0, 0, 0);
 
 
     //display the sensor value
@@ -226,7 +236,7 @@ int main(void)
             (int)LDR_Percent, ((int)(LDR_Percent * 10)) % 10);
     HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), HAL_MAX_DELAY);
 
-    HAL_Delay(500);
+    HAL_Delay(50);
     
   }
   /* USER CODE END WHILE */
