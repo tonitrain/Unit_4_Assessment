@@ -46,3 +46,22 @@ Press F5 (or the green arrow) to run past breakpoints
 - Try cleaning the build folder and rebuilding
 - Check that the Debug configuration is selected
 
+
+
+
+## Function
+
+**Buttoms**
+
+**Buttom 1**
+Power on / off
+
+**Buttom 2**
+press once : increase the cycle number 
+hold : back cycle number to 1
+
+**Buttom 3**
+run the water cycle
+
+**Security Check**
+If the door no close and the tempreture is too high, the water cycle can not run ( FSR > 20% and TMP < 50C)
